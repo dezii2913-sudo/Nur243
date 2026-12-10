@@ -244,22 +244,31 @@ function buildExam(ids,n,lv){
   open=open.filter(i=>by[i].length-take[i]>0)}
  let pool=[];ids.forEach(i=>{if(take[i])pool=pool.concat(pickSet(shuf(by[i]),take[i],false))});
  return {pool:shuf(pool),take,avail:Object.fromEntries(ids.map(i=>[i,by[i].length]))}}
+function buildRandom(n,lv){
+ let base=allQ();if(lv==='hard')base=base.filter(q=>q.d===3);
+ const g={};shuf(base.slice()).forEach(q=>{(g[q.c||'g']=g[q.c||'g']||[]).push(q)});
+ const keys=Object.keys(g),pool=[];let guard=0;
+ while(pool.length<n&&keys.some(k=>g[k].length)&&guard++<5000){shuf(keys.slice()).forEach(k=>{if(pool.length<n&&g[k].length)pool.push(g[k].pop())})}
+ return {pool:shuf(pool),groups:keys.filter(k=>g[k].length<(base.filter(q=>(q.c||'g')===k).length)).length}}
 R.exam=m=>{
  const all=allQ(),cnt={};all.forEach(q=>{[q.c,q.c2].filter((x,j,a)=>x&&a.indexOf(x)===j).forEach(c=>cnt[c]=(cnt[c]||0)+1)});
  let sel=(store.get('ex_sel',[])||[]).filter(i=>D.topics.some(t=>t.id===i)).slice(0,4),size=store.get('ex_n',30);
- m.innerHTML=`<h2>Exam builder</h2><p class="sub">Pick up to 4 topics, choose 30, 50 or 100 questions, then build. Questions are shared evenly across your topics. Anything you miss goes to the Wrong-answer vault.</p>
- <section class="sec"><div class="row"><b>1. Topics</b><span id="ec" class="sub"></span><button id="ecl">Clear</button></div><div id="et">${D.topics.map(t=>`<label class="trow" data-id="${t.id}"><input type="checkbox" value="${t.id}"><span><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span><em>${cnt[t.id]||0}</em></label>`).join('')}</div></section>
+ m.innerHTML=`<h2>Exam builder</h2><p class="sub">Choose 30, 50 or 100 questions, then build. Tick up to 4 topics to focus on them, or tick none and press Build exam for a random mix from the whole course. Questions are shared evenly across your topics. Anything you miss goes to the Wrong-answer vault.</p>
+ <section class="sec"><div class="row"><b>1. Topics (optional)</b><span id="ec" class="sub"></span><button id="ecl">Clear</button></div><div id="et">${D.topics.map(t=>`<label class="trow" data-id="${t.id}"><input type="checkbox" value="${t.id}"><span><b>${esc(t.t)}</b><small>${esc(t.s)}</small></span><em>${cnt[t.id]||0}</em></label>`).join('')}</div></section>
  <section class="sec"><div class="row"><b>2. How many questions</b><span id="esz">${[30,50,100].map(n=>`<button class="szb" data-n="${n}">${n}</button>`).join('')}</span></div>
  <div class="row"><b>3. Difficulty</b><select id="ed"><option value="all">All questions</option><option value="hard">Hardest only</option></select></div>
  <div class="row"><button class="pri" id="eg">Build exam</button></div><p id="em" class="sub"></p></section><div id="ex"></div>`;
  const paint=()=>{$$('#et .trow').forEach(r=>{const on=sel.includes(r.dataset.id),cb=$('input',r);cb.checked=on;r.classList.toggle('on',on);r.classList.toggle('dim',!on&&sel.length>=4)});
-  $('#ec').textContent=`${sel.length} of 4 chosen`;$$('.szb').forEach(b=>b.classList.toggle('pri',+b.dataset.n===size));
+  $('#ec').textContent=sel.length?`${sel.length} of 4 chosen`:'None chosen: you get a random mix of every topic';$$('.szb').forEach(b=>b.classList.toggle('pri',+b.dataset.n===size));
   store.set('ex_sel',sel);store.set('ex_n',size)};
  $$('#et .trow input').forEach(cb=>cb.onchange=()=>{const id=cb.value;if(cb.checked){if(sel.length>=4){cb.checked=false;$('#em').textContent='You can pick up to 4 topics. Untick one to choose another.';return}sel.push(id)}else sel=sel.filter(x=>x!==id);$('#em').textContent='';paint()});
  $('#ecl').onclick=()=>{sel=[];$('#em').textContent='';paint()};
  $$('.szb').forEach(b=>b.onclick=()=>{size=+b.dataset.n;paint()});
  $('#eg').onclick=()=>{
-  if(!sel.length){$('#em').textContent='Choose at least one topic first.';return}
+  if(!sel.length){const rr=buildRandom(size,$('#ed').value),gg=rr.pool.length;
+   if(!gg){$('#em').textContent='No questions match at that difficulty.';$('#ex').innerHTML='';return}
+   $('#em').textContent=`${gg} questions. Random mix from every topic in the course. Case studies count as one question with 3 parts.`;
+   runSet($('#ex'),rr.pool,`Random exam of ${gg}`);$('#ex').scrollIntoView();return}
   const r=buildExam(sel,size,$('#ed').value),got=r.pool.length;
   if(!got){$('#em').textContent='No questions match those topics at that difficulty.';$('#ex').innerHTML='';return}
   const nm=i=>D.topics.find(t=>t.id===i).t.split(':')[0];
